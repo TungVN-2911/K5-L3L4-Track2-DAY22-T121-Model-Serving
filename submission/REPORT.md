@@ -1,7 +1,7 @@
 # LAB 22 · Báo cáo: engine + quant nào cho Trợ lý Vận hành trên máy của chúng tôi?
 
-Nhóm: [điền tên, 1–3 người] · Máy: [điền chip, RAM, GPU nếu có] · Engine + phiên bản: [điền, ví dụ llama.cpp b12977]
-Model: [điền, ví dụ Qwen3-8B] · Ngày đo: [điền]
+Nhóm: Tùng, Huy · Máy: Huy (Task 1 & 2): AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11); Tùng (Task 3 & 4): [điền chip, RAM, GPU nếu có] · Engine + phiên bản: llama.cpp b13070 (CUDA 12.4)
+Model: Qwen3-1.7B (--tier 8gb, chọn thay cho Qwen3-8B để vừa 4 GB VRAM) · Ngày đo: 08/12/2026
 
 ## Khuyến nghị
 
@@ -16,13 +16,24 @@ Model: [điền, ví dụ Qwen3-8B] · Ngày đo: [điền]
 
 ## 1 · KV calculator
 
-[điền: bytes/token của ba config, công thức đã dùng, và so sánh với số llama-server báo ở cùng -c. Lệch bao nhiêu, vì sao.]
+Công thức cho attention chuẩn (GQA): `bytes/token = 2 × layers × kv_heads × head_dim × bytes_per_element` (với `f16` là `2` byte/phần tử, `q8_0` là `34/32` byte/phần tử). Kết quả tính cho 5 config trong `data/configs/` (ở `-c 4096`, `f16`):
+- `Qwen3-0.6B` và `Qwen3-1.7B` (`28 × 8 × 128`): **114.688** B/token (**448,0** MiB)
+- `Qwen3-4B` và `Qwen3-8B` (`36 × 8 × 128`): **147.456** B/token (**576,0** MiB)
+- `Qwen3-14B` (`40 × 8 × 128`): **163.840** B/token (**640,0** MiB)
+
+Đối chiếu với `llama-server` (`Qwen3-1.7B-Q4_K_M.gguf`, `-c 4096`, `-np 1`): với `f16` tính **448,00** MiB, server báo **448,0** MiB (lệch **0,00 %**); với `q8_0` (`-fa on`) tính **238,00** MiB, server báo **238,0** MiB (lệch **0,00 %**). Lệch 0 % vì Qwen3 dùng full attention (GQA) chuẩn, không có sliding window hay hybrid/MLA nên công thức khớp hoàn toàn với bộ nhớ server cấp phát.
 
 ## 2 · Thứ tự prompt
 
 **Dự đoán trước khi đo:** Khi đặt giờ lên đầu prompt (B), token đầu tiên thay đổi ở mỗi lượt nên prefix cache bị vô hiệu ngay từ đầu chuỗi, khiến B phải prefill lại gần như toàn bộ ~3.032 token (TTFT chậm hơn A nhiều lần). Chúng tôi dự đoán `--cache-reuse 256` có thể chỉ cứu được một phần hoặc không cứu được B nếu cơ chế tái sử dụng KV không khớp qua được token đổi ở đầu prompt.
 
-[điền: TTFT trung vị của A, B (reuse 0), B (reuse 256) và cache_n. Kết quả có khác dự đoán không, vì sao?]
+**Kết quả đo (20 lượt, `-np 1`, `Qwen3-1.7B-Q4_K_M`):**
+- `A·reuse 0`: TTFT trung vị **26** ms (`prompt_n` trung vị **42,5**, `cache_n` trung vị **2990**).
+- `B·reuse 0`: TTFT trung vị **1361** ms (`prompt_n` trung vị **3018,5**, `cache_n` trung vị **14**).
+- `B·reuse 256`: TTFT trung vị **1130** ms (`prompt_n` trung vị **3018,5**, `cache_n` trung vị **14**).
+- Thí nghiệm tuỳ chọn `--trim-demo` (bỏ ghi chú ở đầu thay vì đổi token): ở `reuse 0`, lượt mới mất **859** ms (`prompt_n` **3000**, `cache_n` **3**); ở `reuse 256`, lượt mới giảm còn **147** ms (`prompt_n` **1**, `cache_n` **3002**).
+
+Kết quả khớp dự đoán: đặt giờ lên đầu (B) làm mất prefix cache ngay từ đầu chuỗi (`cache_n` tụt từ 2.990 xuống 14, TTFT trung vị chậm hơn A ~52 lần), và `--cache-reuse 256` **không** cứu được B (`cache_n` vẫn là 14, `prompt_n` vẫn 3.018,5) vì `llama-server` chỉ dịch cache để bỏ qua token thừa nằm trong cache (như `--trim-demo`), không bỏ qua token bị đổi ở đầu prompt mới.
 
 ![TTFT theo lượt](../results/prompt_order.svg)
 
@@ -46,4 +57,6 @@ Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): mean KLD ≤
 
 ## Giới hạn
 
-[điền: điều gì có thể làm số của bạn sai hoặc không áp dụng được ở nơi khác: máy đang chạy app khác, số lần lặp, model nhỏ hơn đề, tập văn bản KLD nhỏ, task tiếng Việt chỉ 30 câu…]
+- Model dùng là `Qwen3-1.7B` (`--tier 8gb`), nhỏ hơn `Qwen3-8B` của đề để vừa 4 GB VRAM trên RTX 3050 Laptop.
+- Đo trên hai máy khác nhau: máy Huy (AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM, Windows 11, `llama.cpp b13070` CUDA 12.4) đo Task 1 & 2, với `llama-bench -p 512 -n 128 -r 3` đạt `pp512` **4510,60 ± 121,14** t/s và `tg128` **115,58 ± 1,59** t/s.
+- [điền thêm giới hạn sau khi Tùng hoàn tất Task 3 & 4: đối chiếu máy Tùng, 20 request mỗi mức rate, tập văn bản KLD 8 chunk × 512 token, 30 task tiếng Việt, cửa 2 chưa đo…]
