@@ -1,6 +1,6 @@
 {
- "max_mean_kld": null,
- "min_same_top_pct": null,
- "max_vi_drop_pts": null,
- "why": ""
+    "max_mean_kld": 0.05,
+    "min_same_top_pct": 90,
+    "max_vi_drop_pts": 5,
+    "why": "Giữ phân phối token sát bản gốc 16-bit (mean KLD ≤ 0,05 và trùng token đầu ≥ 90 %) để bảo toàn cú pháp JSON khi gọi tool, đồng thời chỉ chấp nhận tụt tối đa 5 điểm % (~1–2/30 câu) trên các tác vụ LogiX tiếng Việt."
 }
