@@ -1,6 +1,6 @@
 # LAB 22 · Báo cáo: engine + quant nào cho Trợ lý Vận hành trên máy của chúng tôi?
 
-Nhóm: Tùng, Huy · Máy: Huy (Task 1 & 2): AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11); Tùng (Task 3 & 4): Intel Core thế hệ 11 (`Intel64 Family 6 Model 141 Stepping 1`), 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11) · Engine + phiên bản: llama.cpp b13070 (Huy, CUDA 12.4) / b12977 (Tùng, llama-server & llama-bench)
+Nhóm: Vũ Ngọc Tùng (2A202604106), Nguyễn Bá Quang Huy (2A202603526) · Máy: Huy (Task 1 & 2): AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11); Tùng (Task 3 & 4): Intel Core thế hệ 11 (`Intel64 Family 6 Model 141 Stepping 1`), 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11) · Engine + phiên bản: llama.cpp b13070 (Huy, CUDA 12.4) / b12977 (Tùng, llama-server & llama-bench)
 Model: Qwen3-1.7B (--tier 8gb, chọn thay cho Qwen3-8B để vừa 4 GB VRAM) · Ngày đo: 08/12/2026
 
 ## Khuyến nghị
