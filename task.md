@@ -94,3 +94,19 @@ Mỗi người ghi file khác nhau nên không xung đột:
 
 `results/logs/` và file model không commit (đã có trong `.gitignore`).
 Mỗi file `results/*.json` tự ghi lại máy đo (trường `machine`), nên TA đối chiếu được máy nào đo task nào.
+
+---
+
+## 3 · Việc còn lại cho Huy · sửa REPORT
+
+Tùng đã kiểm tra REPORT: mọi số khớp `results/`, `python verify.py` → 26 PASS · 0 FAIL.
+Tùng đã đo lại riêng `-np 4` (đường cũ chỉ có 2 mức rate, `verify.py` báo FAIL) và sửa hàng `-np 4` + đoạn giải thích trong mục 4.
+Còn ba chỗ Huy sửa câu chữ (không cần đo lại):
+
+- [ ] **Giới hạn · knee 3.662 của `-np 1`:** ở mức này server chỉ xong `2.62` req/s (72 % tốc độ đến). Script vẫn tính là "ổn định" vì có trừ hao thời gian xử lý nốt các request còn lại, nhưng 20 request quá ít để thấy hàng chờ dài ra. Thêm một câu: năng lực bền vững khoảng `2.6` req/s (goodput max), không phải `3.66`. Rubric chấm "knee có được đọc đúng".
+- [ ] **Mục 3 · câu "BF16 chậm hơn do cận ngưỡng 4 GB VRAM":** chưa có số đo nào chứng minh, đổi thành giả thuyết (ví dụ "có thể do…, chưa kiểm chứng").
+- [ ] **Giới hạn · thêm hai ý:**
+  - Base logits KLD do nhóm **tự tính** từ `Qwen3-1.7B-BF16.gguf` (GV chỉ phát base logits cho 8B), 8 chunk × 512 token.
+  - Trên máy Tùng (Windows), starter script được sửa cục bộ ở cách **tắt** llama-server (`terminate()` thay cho `SIGINT`, vì Windows không hỗ trợ). Cờ server và cách đo không đổi.
+
+Sửa xong chạy lại `python verify.py` (cần 0 FAIL) rồi commit.
