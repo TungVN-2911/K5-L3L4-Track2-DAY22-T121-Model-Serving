@@ -1,17 +1,17 @@
 # LAB 22 · Báo cáo: engine + quant nào cho Trợ lý Vận hành trên máy của chúng tôi?
 
-Nhóm: Tùng, Huy · Máy: Huy (Task 1 & 2): AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11); Tùng (Task 3 & 4): [điền chip, RAM, GPU nếu có] · Engine + phiên bản: llama.cpp b13070 (CUDA 12.4)
+Nhóm: Tùng, Huy · Máy: Huy (Task 1 & 2): AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11); Tùng (Task 3 & 4): Intel Core thế hệ 11 (`Intel64 Family 6 Model 141 Stepping 1`), 16 GB RAM, RTX 3050 Laptop 4 GB VRAM (Windows 11) · Engine + phiên bản: llama.cpp b13070 (Huy, CUDA 12.4) / b12977 (Tùng, llama-server & llama-bench)
 Model: Qwen3-1.7B (--tier 8gb, chọn thay cho Qwen3-8B để vừa 4 GB VRAM) · Ngày đo: 08/12/2026
 
 ## Khuyến nghị
 
-[điền 2–3 câu: dùng engine nào, bản quant nào, mấy slot (-np); throughput hoặc goodput tại knee dưới SLO; bản đó qua gate hay không.]
+Dùng `llama.cpp` (`llama-server`) với **`Qwen3-1.7B-Q4_K_M`**, `-np 1`, bố cục prompt A (system + 18 tool cố định ở đầu, giờ và câu hỏi ở cuối). Bản `Q4_K_M` **qua toàn bộ gate** (mean KLD `0.0201` ≤ `0.05`, trùng token đầu `90.34 %` ≥ `90 %`, điểm tiếng Việt `21/30` = `70.0 %`, không tụt điểm nào so với `BF16`) và đạt tốc độ decode `123.58` t/s (nhanh hơn `Q8_0` 41 % và nhanh hơn `BF16` 2,49 lần). Dưới SLO `TTFT p95 ≤ 2 s · ITL ≤ 100 ms`, `-np 1` đạt knee **3.662** req/s (p95 TTFT `1.732` s, ITL p50 `10.3` ms) với goodput cao nhất **2.620** req/s; `-np 2` cho cùng knee `3.662` req/s nhưng goodput tối đa thấp hơn (`2.457` req/s) và ITL tăng lên `18.0` ms, còn `-np 4` vỡ SLO ngay từ mức tải thấp nhất.
 
 | | Giá trị | Lấy từ |
 |---|---|---|
-| Bản quant khuyến nghị | [điền tên file] | `results/quant.json` |
-| Số slot (-np) | [điền] | `results/sweep.json` |
-| Knee dưới SLO (req/s) | [điền] | `results/sweep.json` |
+| Bản quant khuyến nghị | Qwen3-1.7B-Q4_K_M | `results/quant.json` |
+| Số slot (-np) | 1 | `results/sweep.json` |
+| Knee dưới SLO (req/s) | 3.662 | `results/sweep.json` |
 | SLO đã ghi trước khi đo | TTFT p95 ≤ 2 s · ITL ≤ 100 ms | |
 
 ## 1 · KV calculator
@@ -41,7 +41,15 @@ Kết quả khớp dự đoán: đặt giờ lên đầu (B) làm mất prefix c
 
 Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): mean KLD ≤ 0,05; trùng token đầu ≥ 90 %; tụt điểm tiếng Việt ≤ 5 điểm % so với bản tham chiếu — giữ phân phối sát bản 16-bit để bảo toàn cú pháp JSON gọi tool và hạn chế suy giảm trên tác vụ tiếng Việt.
 
-[điền: bảng kích thước, tg t/s ± độ lệch, pp t/s, mean KLD, same-top %, điểm tiếng Việt, qua/trượt gate. Quant tăng tốc pha nào, không tăng tốc pha nào?]
+Đo trên máy Tùng (`llama-bench` lặp 5 lần, KLD trên 8 chunk × 512 token so với `Qwen3-1.7B-BF16.kld`, và 30 task LogiX tiếng Việt):
+
+| Bản | GiB | tg t/s | pp t/s | mean KLD | top-1 % | VN /30 | Gate |
+|---|---|---|---|---|---|---|---|
+| `Qwen3-1.7B-Q4_K_M` | 1.03 | 123.58 ± 0.15 | 5094.95 ± 83.37 | 0.0201 | 90.34 | 21 (70.0 %) | qua |
+| `Qwen3-1.7B-Q8_0` | 1.71 | 87.65 ± 0.24 | 5186.47 ± 507.06 | 0.0013 | 97.50 | 22 (73.33 %) | qua |
+| `Qwen3-1.7B-BF16` | 3.21 | 49.60 ± 0.02 | 3839.41 ± 17.13 | 0.0000 | 100.00 | 21 (70.0 %) | qua |
+
+Quant tăng tốc mạnh ở pha **decode** (`49.60 → 87.65 → 123.58` t/s) vì mỗi bước decode bị giới hạn bởi băng thông đọc toàn bộ trọng số từ VRAM/RAM nên trọng số nhẹ hơn giúp đọc nhanh hơn. Ở pha **prefill**, `Q4_K_M` và `Q8_0` gần như không chênh (`5094.95` vs `5186.47` t/s, nằm trong độ lệch chuẩn) vì prefill bị giới hạn bởi phép tính ma trận; riêng `BF16` (`3.21` GiB) chậm hơn (`3839.41` t/s) do cận ngưỡng 4 GB VRAM. `Q8_0` nhỉnh hơn `BF16` 1 câu tiếng Việt (`22/30` vs `21/30`): trên tập 30 câu, chênh ±1 câu nằm trong mức nhiễu mẫu. Cả ba bản đều qua gate; chọn `Q4_K_M` vì qua cửa 1 & 3 đồng thời nhanh hơn `Q8_0` 41 % ở decode.
 
 ![Quant ladder](../results/quant.svg)
 
@@ -51,12 +59,20 @@ Ngưỡng (đã ghi trong `submission/gate.json` trước khi đo): mean KLD ≤
 
 **Dự đoán trước khi đo:** Khi tăng số slot từ `-np 1` lên `-np 2` và `-np 4`, knee có thể tăng lên ở `-np 2` (hoặc `-np 4`) nhờ xử lý đồng thời các request đến gần nhau thay vì để request sau chờ trọn thời gian prefill+decode của request trước. Tuy nhiên, trên laptop bị giới hạn băng thông nhớ và sức tính, thêm nhiều slot sẽ làm mỗi bước decode chậm dần (ITL tăng), nên vượt quá mức tối ưu (`-np 4` trở lên) knee có thể đi ngang hoặc giảm.
 
-[điền: p95 TTFT theo rate cho từng -np, knee của từng đường, đổi lại ITL thế nào khi thêm slot.]
+Đo open-loop Poisson (`20` request mỗi mức rate, cùng seed `22`, `n_predict = 32`, `ignore_eos = True`, `prefix = shared`), offered rates `[1.465, 2.197, 2.929, 3.662, 4.394, 5.858, …]` req/s trên `Qwen3-1.7B-Q4_K_M`:
+
+| `-np` | `-c` | 1.465/s (p95) | 2.197/s (p95) | 2.929/s (p95) | 3.662/s (p95) | 4.394/s (p95) | Knee (req/s) | Goodput max | ITL p50 (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4096 | 0.625 s | 0.748 s | 1.068 s | **1.732 s** | 2.274 s (hàng chờ dài ra) | **3.662** | **2.620** | 10.2–10.3 |
+| 2 | 8192 | 0.500 s | 0.819 s | 0.977 s | **1.829 s** | 2.584 s (hàng chờ dài ra) | **3.662** | 2.457 | 12.3–18.0 |
+| 4 | 16384 | 3.430 s | 7.517 s (hàng chờ dài ra) | – | – | – | **None** | 0.607 | 77.3–90.8 |
+
+Kết quả **trái một phần so với dự đoán**: `-np 2` không vượt được `-np 1` về knee (cùng đạt `3.662` req/s), mà chỉ đổi lấy goodput tối đa thấp hơn (`2.457` vs `2.620` req/s) và ITL p50 tăng từ `10.3` ms lên `18.0` ms tại knee. Còn `-np 4` vỡ SLO ngay ở mức tải thấp nhất `1.465` req/s (`p95 TTFT = 3.430` s, ITL p50 nhảy vọt lên `77.3–90.8` ms) và `steps/4_sweep.py` tự dừng sớm sau 2 mức rate (`1.465` và `2.197` req/s) do `p95 TTFT = 7.517 s` vượt ngưỡng dừng `2.5 × SLO = 5.0` s; nguyên nhân là ở `-c 16384`, KV cache `f16` (khoảng `1.75` GiB) cộng model (`1.03` GiB) và buffer tính toán gây nghẽn trên GPU 4 GB VRAM và làm mỗi bước decode chậm đi nhiều lần. Vì vậy `-np 1` là điểm tối ưu dưới SLO.
 
 ![Knee](../results/sweep.svg)
 
 ## Giới hạn
 
-- Model dùng là `Qwen3-1.7B` (`--tier 8gb`), nhỏ hơn `Qwen3-8B` của đề để vừa 4 GB VRAM trên RTX 3050 Laptop.
-- Đo trên hai máy khác nhau: máy Huy (AMD Ryzen 5 5600H, 16 GB RAM, RTX 3050 Laptop 4 GB VRAM, Windows 11, `llama.cpp b13070` CUDA 12.4) đo Task 1 & 2, với `llama-bench -p 512 -n 128 -r 3` đạt `pp512` **4510,60 ± 121,14** t/s và `tg128` **115,58 ± 1,59** t/s.
-- [điền thêm giới hạn sau khi Tùng hoàn tất Task 3 & 4: đối chiếu máy Tùng, 20 request mỗi mức rate, tập văn bản KLD 8 chunk × 512 token, 30 task tiếng Việt, cửa 2 chưa đo…]
+- Model dùng là `Qwen3-1.7B` (`--tier 8gb`), nhỏ hơn `Qwen3-8B` của đề để vừa 4 GB VRAM trên RTX 3050 Laptop; với `8B` thời gian phục vụ sẽ lâu hơn nhiều và knee thấp hơn tương ứng.
+- Đo trên hai máy khác nhau (cùng dùng RTX 3050 Laptop 4 GB VRAM nhưng khác CPU và bản `llama.cpp`): máy Huy (`AMD Ryzen 5 5600H`, `llama.cpp b13070`) đo Task 1 & 2, còn máy Tùng (`Intel64 Family 6 Model 141 Stepping 1`, `llama.cpp b12977`) đo Task 3 & 4. Đối chiếu `llama-bench` với `Qwen3-1.7B-Q4_K_M`: máy Huy (`-r 3`) đạt `pp512` **4510.60 ± 121.14** t/s, `tg128` **115.58 ± 1.59** t/s; máy Tùng (`-r 5`) đạt `pp512` **5094.95 ± 83.37** t/s, `tg128` **123.58 ± 0.15** t/s (máy Tùng nhanh hơn ~6,9 % ở decode và ~13 % ở prefill, nên nếu chạy sweep trên máy Huy knee có thể thấp hơn nhẹ).
+- Cỡ mẫu và điều kiện đo: chỉ `20` request mỗi mức rate trong Task 4 (p95 là giá trị lớn thứ 19/20 nên dễ nhiễu), `prefix = shared` đã warm-up sẵn (nếu prefix thay đổi mỗi request như `--prefix unique`, knee sẽ giảm mạnh), tập văn bản KLD chỉ có `8` chunk × `512` token, tập đánh giá tiếng Việt chỉ gồm `30` câu, và Cửa 2 (long-context needle) chưa đo.
